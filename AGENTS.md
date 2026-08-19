@@ -148,3 +148,13 @@ Docs accompany every code change: update affected README and JSDoc contracts tog
 ## Vendoring policy
 
 `vendor/` packages are pinned source copies (manifest with upstream SHAs in [vendor/README.md](vendor/README.md)). Update via the sync procedure there; re-apply or retire the logged local modifications; rerun `pnpm run test && pnpm run build`.
+
+## Cursor Cloud specific instructions
+
+The Cloud Agent VM checks this repo out at `/workspace` and ships pnpm 11.7.0, but its default `node` (`/exec-daemon/node`) is 22.14, below the `^22.19 || >=24` engines floor; an nvm-managed Node 22 is installed and prepended to `PATH` from `~/.bashrc`, so login and interactive shells already resolve a supported Node — confirm with `node --version` before running toolchain commands.
+
+Run pnpm with `CI=true` here. Cursor owns `core.hooksPath` (its own agent-hooks directory), so the root `postinstall` `install-lefthook` refuses to replace it and fails a plain `pnpm install`; `CI=true` is that installer's built-in skip path (`scripts/install-lefthook.mjs`). pnpm also re-runs install before every `pnpm run <script>` (verify-deps-before-run), so prefix build, lint, test, and run commands with `CI=true` as well.
+
+No LLM provider key is present by default, so real-model demos and e2e self-skip. To exercise the agent keylessly, start the scriptable mock server (`pnpm run mock:llm -- --port 8000 --api-key mock-key --sequence success --repeat-last --success-text "..."`) and point a surface at it with `DEEPSEEK_API_KEY=mock-key` plus an exported `DEEPSEEK_BASE_URL=http://127.0.0.1:8000/v1` (bootstrap-only; it is rejected from `.env`). `dsh web` serves the UI on `http://127.0.0.1:3080`; `pnpm dsh --profile headless "task"` runs one-shot. The agent's `bash` tool runs under a file sandbox that denies out-of-workspace writes by default, so a filesystem side effect is not a reliable tool-execution probe; the real tool round trip is asserted by `examples/headless-agent/tests/keyless-smoke.e2e.ts`.
+
+Two tests in `packages/skill/tool-skill/tests/tool-skill.spec.ts` fail only under this checkout path: they hardcode `agentForCwd('/workspace')` as a skills-free workspace, but the real `/workspace/.agents/skills` is then discovered. This is a checkout-location artifact, not a regression; CI checks out elsewhere and both pass.
